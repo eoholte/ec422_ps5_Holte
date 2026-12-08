@@ -1,0 +1,6 @@
+"0","max(elec$Peak[year(elec$Date) <= 2013])"
+"1","[1]"
+"1"," 8.897406"
+"1","
+"
+"0","elec_fc |> filter(Actual > max(elec$Peak[year(elec$Date) <= 2013]))"

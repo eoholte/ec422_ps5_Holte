@@ -136,10 +136,265 @@ tibble(date = fm_u$date[origins], n_kept = n_kept) |> ggplot(aes(date, n_kept)) 
 
 # The number of selected predictors varies over the expanding windows between 15 and 24 while mostly remaining in the 18-20 range. The lasso's selection in moderately unstable.
 
-penalized_race \<- function(target) { d \<- fm \|\> mutate(y_next = lead(.data\[\[target\]\])) \|\> filter(!is.na(y_next)) X \<- d \|\> select(-date, -y_next) \|\> as.matrix() y \<- d$y_next
+```{r}
+penalized_race <- function(target) {
+  d <- fm |> mutate(y_next = lead(.data[[target]])) |> filter(!is.na(y_next))
+  X <- d |> select(-date, -y_next) |> as.matrix()
+  y <- d$y_next
   own <- X[, target]
-  train <- d$date \< as.Date("1979-12-01") val \<- d$date >= as.Date("1979-12-01") & d$date \< as.Date("1989-12-01") lam \<- c(ridge = 0, lasso = 1) \|\> \# choose lambda on the validation sample map_dbl(function(a) { f \<- glmnet(X\[train, \], y\[train\], alpha = a, lambda = grid) grid\[which.min(colMeans((y\[val\] - predict(f, X\[val, \]))\^2))\] }) origins \<- which(d\$date \>= as.Date("1989-12-01")) e_ar \<- e_ridge \<- e_lasso \<- numeric(length(origins)) for (j in seq_along(origins)) { T \<- origins\[j\] tr \<- 1:(T - 1) e_ar\[j\] \<- y\[T\] - sum(coef(lm(y\[tr\] \~ own\[tr\])) \* c(1, own\[T\])) f_r \<- glmnet(X\[tr, \], y\[tr\], alpha = 0, lambda = grid) f_l \<- glmnet(X\[tr, \], y\[tr\], alpha = 1, lambda = grid) e_ridge\[j\] \<- y\[T\] - predict(f_r, X\[T, \], s = lam\["ridge"\]) e_lasso\[j\] \<- y\[T\] - predict(f_l, X\[T, \], s = lam\["lasso"\]) } tibble(target, RMSE_AR = sqrt(mean(e_ar\^2)), RMSE_ridge = sqrt(mean(e_ridge\^2)), RMSE_lasso = sqrt(mean(e_lasso\^2))) }
+  train <- d$date < as.Date("1979-12-01")
+  val   <- d$date >= as.Date("1979-12-01") & d$date < as.Date("1989-12-01")
+  lam <- c(ridge = 0, lasso = 1) |>            # choose lambda on the validation sample
+    map_dbl(function(a) {
+      f <- glmnet(X[train, ], y[train], alpha = a, lambda = grid)
+      grid[which.min(colMeans((y[val] - predict(f, X[val, ]))^2))]
+    })
+  origins <- which(d$date >= as.Date("1989-12-01"))
+  e_ar <- e_ridge <- e_lasso <- numeric(length(origins))
+  for (j in seq_along(origins)) {
+    T <- origins[j]
+    tr <- 1:(T - 1)
+    e_ar[j] <- y[T] - sum(coef(lm(y[tr] ~ own[tr])) * c(1, own[T]))
+    f_r <- glmnet(X[tr, ], y[tr], alpha = 0, lambda = grid)
+    f_l <- glmnet(X[tr, ], y[tr], alpha = 1, lambda = grid)
+    e_ridge[j] <- y[T] - predict(f_r, X[T, ], s = lam["ridge"])
+    e_lasso[j] <- y[T] - predict(f_l, X[T, ], s = lam["lasso"])
+  }
+  tibble(target,
+         RMSE_AR = sqrt(mean(e_ar^2)),
+         RMSE_ridge = sqrt(mean(e_ridge^2)),
+         RMSE_lasso = sqrt(mean(e_lasso^2)))
+}
 
-penalized_race("UNRATE") penalized_race("HOUST")
+penalized_race("UNRATE")
+penalized_race("HOUST")
+```
 
-#Lasso is similar to AR(1) for HOUST while ridge is much higher than both. In HOUST there is a dominant predictor being the current level of HOUST. Ridge shrinks large coefficents and spreads them to all predictors. AR(1) relies only on HOUST and lasso zero's out some predictors that are noise and keeps a less shrunk coefficent on the dominant predictor.
+# Lasso is similar to AR(1) for HOUST while ridge is much higher than both. In HOUST there is a dominant predictor being the current level of HOUST. Ridge shrinks large coefficents and spreads them to all predictors. AR(1) relies only on HOUST and lasso zero's out some predictors that are noise and keeps a less shrunk coefficent on the dominant predictor.
+
+# 2. Peak electricity demand
+
+```{r}
+elec <- vic_elec |>
+  index_by(Date = as_date(Time)) |>
+  summarise(Peak = max(Demand) / 1e3,          # peak half-hourly demand (GW)
+            Temp = max(Temperature),           # daily max temperature (C)
+            Holiday = any(Holiday)) |>
+  mutate(Day = wday(Date, label = TRUE),       # day of the week
+         Lag1 = lag(Peak, 1),                  # yesterday's peak
+         Lag7 = lag(Peak, 7),                  # peak one week ago
+         TempLag1 = lag(Temp, 1)) |>           # yesterday's max temperature
+  filter(!is.na(Lag7)) |>
+  as_tibble()
+
+ggplot(elec, aes(x = Temp, y = Peak)) +
+  geom_point(alpha = 0.4) +
+  labs(
+    title = "Daily Peak Electricity Demand vs. Maximum Temperature (Victoria)",
+    x = "Daily Maximum Temperature (°C)",
+    y = "Peak Half-Hourly Demand (GW)"
+  ) +
+  theme_minimal()
+```
+
+# There are peaks at both the high temperatures and the low temperatures because of heating and cooling demand at those temps.
+
+```{r}
+features <- c("Day", "Holiday", "Temp", "Lag1", "Lag7")
+
+fit_xgb <- function(d, depth, eta, rounds) {
+  xgboost(x = d[features], y = d$Peak, nrounds = rounds, max_depth = depth,
+          learning_rate = eta, nthreads = 1, seed = 422)
+}
+
+tr <- filter(elec, year(Date) == 2012)
+va <- filter(elec, year(Date) == 2013)
+
+xgb_grid <- expand_grid(depth = c(2, 4, 6), eta = c(0.05, 0.3), rounds = c(100, 500))
+xgb_grid$val_rmse <- NA
+for (i in 1:nrow(xgb_grid)) {
+  m <- fit_xgb(tr, xgb_grid$depth[i], xgb_grid$eta[i], xgb_grid$rounds[i])
+  xgb_grid$val_rmse[i] <- sqrt(mean((va$Peak - predict(m, va[features]))^2))
+}
+xgb_grid <- arrange(xgb_grid, val_rmse)
+xgb_grid
+best <- xgb_grid[1, ]
+```
+
+# There are 12 parameter combinations. The lowest validation RMSE is 0.315 which has depth of 2, eta of 0.3 and 100 rounds. The deeper trees do worse than the shallow ones.
+
+```{r}
+test_dates <- elec$Date[year(elec$Date) == 2014]
+refit_dates <- test_dates[seq(1, length(test_dates), by = 28)]
+
+elec_fc <- NULL
+for (k in seq_along(refit_dates)) {
+  start <- refit_dates[k]
+  end <- if (k < length(refit_dates)) refit_dates[k + 1] - 1 else max(elec$Date)
+  train <- filter(elec, Date < start)
+  test <- filter(elec, Date >= start, Date <= end)
+  m_lin  <- lm(Peak ~ Day + Holiday + Temp + Lag1 + Lag7, data = train)
+  m_quad <- lm(Peak ~ Day + Holiday + Temp + I(Temp^2) + Lag1 + Lag7, data = train)
+  m_rf   <- ranger(Peak ~ Day + Holiday + Temp + Lag1 + Lag7, data = train, seed = 422)
+  m_xgb  <- fit_xgb(train, best$depth, best$eta, best$rounds)
+  elec_fc <- bind_rows(elec_fc, tibble(
+    Date = test$Date, Actual = test$Peak,
+    srw = test$Lag7,
+    linear = predict(m_lin, test),
+    quadratic = predict(m_quad, test),
+    forest = predict(m_rf, test)$predictions,
+    boosting = predict(m_xgb, test[features])))
+}
+
+elec_accuracy <- function(fc) {
+  fc |>
+    pivot_longer(-c(Date, Actual), names_to = "Model", values_to = "Forecast") |>
+    group_by(Model) |>
+    summarise(RMSE = sqrt(mean((Actual - Forecast)^2)),
+              MAE = mean(abs(Actual - Forecast))) |>
+    arrange(RMSE)
+}
+elec_accuracy(elec_fc)
+```
+
+# The best is boosting then quadratic, forest linear and last is srw. The results match what we found in class.
+
+```{r}
+max(elec$Peak[year(elec$Date) <= 2013])
+elec_fc |> filter(Actual > max(elec$Peak[year(elec$Date) <= 2013]))
+```
+
+# The peak in 2012-2013 is 8.897 there are 5 days in 2014 higher than the peak all in January. The quadratic regression will predict the highest of them and this matters to a grid operator because underestimates can result in blackouts.
+
+```{r}
+
+features2 <- c(features, "TempLag1")       # add yesterday's temperature
+
+elec_fc2 <- NULL
+for (k in seq_along(refit_dates)) {
+  start <- refit_dates[k]
+  end <- if (k < length(refit_dates)) refit_dates[k + 1] - 1 else max(elec$Date)
+  train <- filter(elec, Date < start)
+  test <- filter(elec, Date >= start, Date <= end)
+  m_quad2 <- lm(Peak ~ Day + Holiday + Temp + I(Temp^2) + TempLag1 + I(TempLag1^2) +
+                  Lag1 + Lag7, data = train)
+  m_xgb2 <- xgboost(x = train[features2], y = train$Peak, nrounds = best$rounds,
+                    max_depth = best$depth, learning_rate = best$eta,
+                    nthreads = 1, seed = 422)
+  elec_fc2 <- bind_rows(elec_fc2, tibble(
+    Date = test$Date, Actual = test$Peak,
+    quadratic_templag = predict(m_quad2, test),
+    boosting_templag = predict(m_xgb2, test[features2])))
+}
+elec_accuracy(elec_fc2)
+```
+
+# Both quadratic and boosting are much better after adding templag. Now quadratic templag is the best overall with RMSE of 0.272 and MAE of 0.191. This tells us that building a model with better features provides a greater overall impact to the model than using a complex algorithm.
+
+# 3. Forecasting Recessions
+
+```{r}
+fredr_set_key("b1556ec1c04ea4cf03cc3b11e041c64e")
+
+ids <- c("USREC", "GS10", "TB3MS", "UNRATE")
+rec_raw <- map(ids, \(id) fredr(series_id = id) |>
+                 select(date, value) |>
+                 rename(!!id := value)) |>
+  reduce(inner_join, by = "date")
+write_csv(rec_raw, "data/recession_data.csv")
+
+rec_raw <- read_csv("data/recession_data.csv", show_col_types = FALSE)
+
+rec_race <- function(h) {
+  d <- rec_raw |>
+    mutate(term = GS10 - TB3MS,                    # term spread
+           dunemp = UNRATE - lag(UNRATE, 3),       # 3-month change in unemployment
+           rec_h = lead(USREC, h)) |>              # recession h months later
+    filter(date >= as.Date("1954-01-01"),
+           date <= as.Date("2024-12-01") - months(h))
+  first <- which(d$date == as.Date("1979-12-01"))
+  out <- NULL
+  for (o in first:nrow(d)) {
+    train <- d[1:(o - h), ]                        # outcomes known by month o
+    m_term <- glm(rec_h ~ term, family = binomial, data = train)
+    m_unemp <- glm(rec_h ~ dunemp, family = binomial, data = train)
+    m_both <- glm(rec_h ~ term + dunemp, family = binomial, data = train)
+    m_rf <- ranger(factor(rec_h) ~ term + dunemp, data = train,
+                   probability = TRUE, num.trees = 500)
+    out <- bind_rows(out, tibble(
+      origin = d$date[o],
+      target = d$date[o] + months(h),
+      y = d$rec_h[o],
+      bench = mean(train$rec_h),
+      logit_term = predict(m_term, d[o, ], type = "response"),
+      logit_unemp = predict(m_unemp, d[o, ], type = "response"),
+      logit_both = predict(m_both, d[o, ], type = "response"),
+      forest = predict(m_rf, d[o, ])$predictions[, "1"]))
+  }
+  out
+}
+
+set.seed(422)
+rec_fc_3 <- rec_race(3)
+set.seed(422)
+rec_fc_12 <- rec_race(12)
+saveRDS(rec_fc_3, "results/rec_fc_3.rds")
+saveRDS(rec_fc_12, "results/rec_fc_12.rds")
+
+score <- function(fc) {
+  fc |>
+    pivot_longer(bench:forest, names_to = "Model", values_to = "p") |>
+    group_by(Model) |>
+    summarise(Brier = mean((y - p)^2),
+              AUC = as.numeric(auc(y, p, quiet = TRUE)))
+}
+score(rec_fc_3)
+score(rec_fc_12)
+```
+
+# At h=3 months logit_unemp is the best and logit_term is the worst. At 12 month it flips and term becomes the best while unemp is the worst. Neither of them beat the benchmark at both horizons but logit_both was better was able to. It makes sense for the best predictor will change because of how different unemployment may look in different months.
+
+```{r}
+sum(diff(c(0, rec_raw$USREC)) == 1)
+```
+
+# The random forest loses to logit both at both horizons. It makes sense that the random forest model would struggle because there are 11 recessions during the event horizon.
+
+```{r}
+rec_fc_3 |>
+  ggplot(aes(target)) +
+  geom_area(aes(y = y), fill = "grey85") +
+  geom_line(aes(y = logit_unemp), color = "#D55E00") +
+  labs(title = "Probability of Recession in Three Months, Logit with Unemployment Change",
+       x = "Month being forecast", y = "Probability") +
+  theme_minimal()
+```
+
+# The forecast tends to rise when the recession is underway. This forecast may not be a useful predictor of recessions but it is useful to tell if there is one.
+
+```{r}
+roc_3 <- roc(rec_fc_3$y, rec_fc_3$logit_unemp, quiet = TRUE)
+plot(roc_3, legacy.axes = TRUE)
+
+rec_fc_3 |>
+  mutate(bin = cut(logit_unemp, c(0, 0.1, 0.2, 0.4, 1))) |>
+  group_by(bin) |>
+  summarise(months = n(),
+            avg_forecast = mean(logit_unemp),
+            share_recession = mean(y))
+```
+
+# The forecast for the bin 0.1, 0.2 is closely claibrated but the rest are slightly different from each other. They were all high except for the 0.2, 0.4 bin which was significantly under shot.
+
+```{r}
+rec_fc_3 |>
+  summarise(TPR = mean(logit_unemp[y == 1] > 0.25),
+            FPR = mean(logit_unemp[y == 0] > 0.25))
+
+```
+
+# The tpr is 49% and the fpr is 5.8%. I think that it is good to leave it at 25% because the benefits of a true positive aren't as good as the issues that come with a false positive are bad. Cutting back production is a big risk if there is no real recession.
+
+# 4. Reflection
+
+# In the problem set I had a few takeaways one being that more complex models do not always forecast better. In fact in most of the assignment I saw the random forest being beat out by more simple models for example with the temperature predictions for energy use. I can imagine a random forest model is a strong predictor in certain instances like when the data set is very large or filled with noise. The random forest worked out somewhat well in the forecasting for recession which may be evidence to support that it is better on longer horizons.

@@ -1,0 +1,7 @@
+"0","rec_fc_3 |>"
+"0","  ggplot(aes(target)) +"
+"0","  geom_area(aes(y = y), fill = ""grey85"") +"
+"0","  geom_line(aes(y = logit_unemp), color = ""#D55E00"") +"
+"0","  labs(title = ""Probability of Recession in Three Months, Logit with Unemployment Change"","
+"0","       x = ""Month being forecast"", y = ""Probability"") +"
+"0","  theme_minimal()"

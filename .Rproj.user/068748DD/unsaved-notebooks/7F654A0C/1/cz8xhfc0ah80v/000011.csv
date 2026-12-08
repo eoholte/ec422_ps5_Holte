@@ -1,0 +1,7 @@
+"0",""
+"0","rec_fc_3 |>"
+"0","  mutate(bin = cut(logit_unemp, c(0, 0.1, 0.2, 0.4, 1))) |>"
+"0","  group_by(bin) |>"
+"0","  summarise(months = n(),"
+"0","            avg_forecast = mean(logit_unemp),"
+"0","            share_recession = mean(y))"
