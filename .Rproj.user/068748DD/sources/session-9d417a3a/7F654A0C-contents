@@ -3,13 +3,15 @@ title: "Problem Set 5"
 author: "Emmett Holte"
 date: "12/7/2026"
 format: 
-html:
-  toc: true
-  embed-resources: true
+  html:
+    toc: true
+    embed-resources: true
 execute:
   warning: false
   message: false
 ---
+
+<https://github.com/eoholte/ec422_ps5_Holte>
 
 ## 1. Penalized Regression
 
@@ -47,9 +49,9 @@ mean_train
 mean_val
 ```
 
-# The means are both very close to zero the training sample was about 0.0025 and the validation sample was -0.005.
+The means are both very close to zero the training sample was about 0.0025 and the validation sample was -0.005.
 
-# It tells me that while both samples showed close to zero change in unemployment.
+It tells me that while both samples showed close to zero change in unemployment.
 
 ```{r}
 grid <- 10^seq(2, -3, length.out = 60)
@@ -75,11 +77,11 @@ lam_ridge <- grid[which.min(validation$rmse[validation$method == "Ridge"])]
 c(lasso = lam_lasso, ridge = lam_ridge)
 ```
 
-# For lasso the lamda is 0.0126 and for ridge the lamda is 0.2868
+For lasso the lamda is 0.0126 and for ridge the lamda is 0.2868
 
-# For larger lamdas, the RMSE tends to flatten out at around 0.21. For small lamda the RMSE is much higher for ridge, which increases to over 0.22.
+For larger lamdas, the RMSE tends to flatten out at around 0.21. For small lamda the RMSE is much higher for ridge, which increases to over 0.22.
 
-# When there is a lot of penalization, the slope will shrink to close to zero. With very small lamda there is overfitting of noise.
+When there is a lot of penalization, the slope will shrink to close to zero. With very small lamda there is overfitting of noise.
 
 ```{r}
 first <- fm_u$date < as.Date("1989-12-01")
@@ -93,9 +95,9 @@ kept
 nrow(kept)
 ```
 
-# It kept 19 of the 121 series and UNRATE does not appear. The top 5 were USPTU, NDMANEMP, IPMAT, HOUSTW, CUSROOOOSAS.
+It kept 19 of the 121 series and UNRATE does not appear. The top 5 were USPTU, NDMANEMP, IPMAT, HOUSTW, CUSROOOOSAS.
 
-# All of these predictors and their signs made sense for prediction of unemployment. The first four are all negative meaning that an increase in production and labor demand in one month will lead to a decline in the next month. The fifth predictor shows a positive correlation between one months inflation and the next months unemployment.
+All of these predictors and their signs made sense for prediction of unemployment. The first four are all negative meaning that an increase in production and labor demand in one month will lead to a decline in the next month. The fifth predictor shows a positive correlation between one months inflation and the next months unemployment.
 
 ```{r}
 origins <- which(fm_u$date >= as.Date("1989-12-01"))
@@ -122,19 +124,19 @@ unrate_results <- tibble(
 unrate_results
 ```
 
-# There are 360 forecasts. The lasso performs the best in both RMSE and MAE. Percentage RMSE reduction relative to AR(1) was 10.5%
+There are 360 forecasts. The lasso performs the best in both RMSE and MAE. Percentage RMSE reduction relative to AR(1) was 10.5%
 
 ```{r}
 forecast::dm.test(e_ar, e_lasso, h = 1, power = 2)
 ```
 
-# The p value is so low we reject the null hypothesis that they have equal predictive accuracy. This shows further that the lasso is more accurate.
+The p value is so low we reject the null hypothesis that they have equal predictive accuracy. This shows further that the lasso is more accurate.
 
 ```{r}
 tibble(date = fm_u$date[origins], n_kept = n_kept) |> ggplot(aes(date, n_kept)) + geom_line() + theme_minimal()
 ```
 
-# The number of selected predictors varies over the expanding windows between 15 and 24 while mostly remaining in the 18-20 range. The lasso's selection in moderately unstable.
+The number of selected predictors varies over the expanding windows between 15 and 24 while mostly remaining in the 18-20 range. The lasso's selection in moderately unstable.
 
 ```{r}
 penalized_race <- function(target) {
@@ -170,9 +172,9 @@ penalized_race("UNRATE")
 penalized_race("HOUST")
 ```
 
-# Lasso is similar to AR(1) for HOUST while ridge is much higher than both. In HOUST there is a dominant predictor being the current level of HOUST. Ridge shrinks large coefficents and spreads them to all predictors. AR(1) relies only on HOUST and lasso zero's out some predictors that are noise and keeps a less shrunk coefficent on the dominant predictor.
+Lasso is similar to AR(1) for HOUST while ridge is much higher than both. In HOUST there is a dominant predictor being the current level of HOUST. Ridge shrinks large coefficents and spreads them to all predictors. AR(1) relies only on HOUST and lasso zero's out some predictors that are noise and keeps a less shrunk coefficent on the dominant predictor.
 
-# 2. Peak electricity demand
+## 2. Peak electricity demand
 
 ```{r}
 elec <- vic_elec |>
@@ -197,7 +199,7 @@ ggplot(elec, aes(x = Temp, y = Peak)) +
   theme_minimal()
 ```
 
-# There are peaks at both the high temperatures and the low temperatures because of heating and cooling demand at those temps.
+There are peaks at both the high temperatures and the low temperatures because of heating and cooling demand at those temps.
 
 ```{r}
 features <- c("Day", "Holiday", "Temp", "Lag1", "Lag7")
@@ -221,7 +223,7 @@ xgb_grid
 best <- xgb_grid[1, ]
 ```
 
-# There are 12 parameter combinations. The lowest validation RMSE is 0.315 which has depth of 2, eta of 0.3 and 100 rounds. The deeper trees do worse than the shallow ones.
+There are 12 parameter combinations. The lowest validation RMSE is 0.315 which has depth of 2, eta of 0.3 and 100 rounds. The deeper trees do worse than the shallow ones.
 
 ```{r}
 test_dates <- elec$Date[year(elec$Date) == 2014]
@@ -257,14 +259,14 @@ elec_accuracy <- function(fc) {
 elec_accuracy(elec_fc)
 ```
 
-# The best is boosting then quadratic, forest linear and last is srw. The results match what we found in class.
+The best is boosting then quadratic, forest linear and last is srw. The results match what we found in class.
 
 ```{r}
 max(elec$Peak[year(elec$Date) <= 2013])
 elec_fc |> filter(Actual > max(elec$Peak[year(elec$Date) <= 2013]))
 ```
 
-# The peak in 2012-2013 is 8.897 there are 5 days in 2014 higher than the peak all in January. The quadratic regression will predict the highest of them and this matters to a grid operator because underestimates can result in blackouts.
+The peak in 2012-2013 is 8.897 there are 5 days in 2014 higher than the peak all in January. The quadratic regression will predict the highest of them and this matters to a grid operator because underestimates can result in blackouts.
 
 ```{r}
 
@@ -289,9 +291,9 @@ for (k in seq_along(refit_dates)) {
 elec_accuracy(elec_fc2)
 ```
 
-# Both quadratic and boosting are much better after adding templag. Now quadratic templag is the best overall with RMSE of 0.272 and MAE of 0.191. This tells us that building a model with better features provides a greater overall impact to the model than using a complex algorithm.
+Both quadratic and boosting are much better after adding templag. Now quadratic templag is the best overall with RMSE of 0.272 and MAE of 0.191. This tells us that building a model with better features provides a greater overall impact to the model than using a complex algorithm.
 
-# 3. Forecasting Recessions
+## 3. Forecasting Recessions
 
 ```{r}
 fredr_set_key("b1556ec1c04ea4cf03cc3b11e041c64e")
@@ -352,13 +354,13 @@ score(rec_fc_3)
 score(rec_fc_12)
 ```
 
-# At h=3 months logit_unemp is the best and logit_term is the worst. At 12 month it flips and term becomes the best while unemp is the worst. Neither of them beat the benchmark at both horizons but logit_both was better was able to. It makes sense for the best predictor will change because of how different unemployment may look in different months.
+At h=3 months logit_unemp is the best and logit_term is the worst. At 12 month it flips and term becomes the best while unemp is the worst. Neither of them beat the benchmark at both horizons but logit_both was better was able to. It makes sense for the best predictor will change because of how different unemployment may look in different months.
 
 ```{r}
 sum(diff(c(0, rec_raw$USREC)) == 1)
 ```
 
-# The random forest loses to logit both at both horizons. It makes sense that the random forest model would struggle because there are 11 recessions during the event horizon.
+The random forest loses to logit both at both horizons. It makes sense that the random forest model would struggle because there are 11 recessions during the event horizon.
 
 ```{r}
 rec_fc_3 |>
@@ -370,7 +372,7 @@ rec_fc_3 |>
   theme_minimal()
 ```
 
-# The forecast tends to rise when the recession is underway. This forecast may not be a useful predictor of recessions but it is useful to tell if there is one.
+The forecast tends to rise when the recession is underway. This forecast may not be a useful predictor of recessions but it is useful to tell if there is one.
 
 ```{r}
 roc_3 <- roc(rec_fc_3$y, rec_fc_3$logit_unemp, quiet = TRUE)
@@ -384,7 +386,7 @@ rec_fc_3 |>
             share_recession = mean(y))
 ```
 
-# The forecast for the bin 0.1, 0.2 is closely claibrated but the rest are slightly different from each other. They were all high except for the 0.2, 0.4 bin which was significantly under shot.
+The forecast for the bin 0.1, 0.2 is closely claibrated but the rest are slightly different from each other. They were all high except for the 0.2, 0.4 bin which was significantly under shot.
 
 ```{r}
 rec_fc_3 |>
@@ -393,8 +395,8 @@ rec_fc_3 |>
 
 ```
 
-# The tpr is 49% and the fpr is 5.8%. I think that it is good to leave it at 25% because the benefits of a true positive aren't as good as the issues that come with a false positive are bad. Cutting back production is a big risk if there is no real recession.
+The tpr is 49% and the fpr is 5.8%. I think that it is good to leave it at 25% because the benefits of a true positive aren't as good as the issues that come with a false positive are bad. Cutting back production is a big risk if there is no real recession.
 
-# 4. Reflection
+## 4. Reflection
 
-# In the problem set I had a few takeaways one being that more complex models do not always forecast better. In fact in most of the assignment I saw the random forest being beat out by more simple models for example with the temperature predictions for energy use. I can imagine a random forest model is a strong predictor in certain instances like when the data set is very large or filled with noise. The random forest worked out somewhat well in the forecasting for recession which may be evidence to support that it is better on longer horizons.
+In the problem set I had a few takeaways one being that more complex models do not always forecast better. In fact in most of the assignment I saw the random forest being beat out by more simple models for example with the temperature predictions for energy use. I can imagine a random forest model is a strong predictor in certain instances like when the data set is very large or filled with noise. The random forest worked out somewhat well in the forecasting for recession which may be evidence to support that it is better on longer horizons.
