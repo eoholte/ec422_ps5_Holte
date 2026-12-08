@@ -1,0 +1,8 @@
+"0","first <- fm_u$date < as.Date(""1989-12-01"")"
+"0","b <- coef(glmnet(X[first, ], y[first], alpha = 1, lambda = grid), s = lam_lasso)"
+"0",""
+"0","kept <- tibble(series = rownames(b), beta = b[, 1]) |>"
+"0","  filter(series != ""(Intercept)"", beta != 0) |>"
+"0","  arrange(desc(abs(beta)))"
+"0",""
+"0","kept"

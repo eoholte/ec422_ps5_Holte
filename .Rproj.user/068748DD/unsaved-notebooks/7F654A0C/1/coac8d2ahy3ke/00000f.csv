@@ -1,0 +1,1 @@
+"0","tibble(date = fm_u$date[origins], n_kept = n_kept) |> ggplot(aes(date, n_kept)) + geom_line() + theme_minimal()"

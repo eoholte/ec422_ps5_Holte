@@ -1,0 +1,5 @@
+"0","unrate_results <- tibble("
+"0","  Model = c(""AR(1)"", ""Ridge"", ""Lasso""),"
+"0","  RMSE = sqrt(c(mean(e_ar^2), mean(e_ridge^2), mean(e_lasso^2))),"
+"0","  MAE = c(mean(abs(e_ar)), mean(abs(e_ridge)), mean(abs(e_lasso))))"
+"0","unrate_results"

@@ -1,0 +1,5 @@
+"0","grid <- 10^seq(2, -3, length.out = 60)"
+"0",""
+"0","fit_lasso <- glmnet(X_train, y_train, alpha = 1, lambda = grid) fit_ridge <- glmnet(X_train, y_train, alpha = 0, lambda = grid)"
+"2","Error: unexpected symbol in ""fit_lasso <- glmnet(X_train, y_train, alpha = 1, lambda = grid) fit_ridge""
+"
